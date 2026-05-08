@@ -1,0 +1,183 @@
+diff --git a/src/components/NotificationToast.tsx b/src/components/NotificationToast.tsx
+index 7440665..558ebd3 100644
+--- a/src/components/NotificationToast.tsx
++++ b/src/components/NotificationToast.tsx
+@@ -1,76 +1,56 @@
+-import { useState, useEffect } from 'react';
+-
+-type Notification = {
+-  id: string;
+-  message: string;
+-  type: 'success' | 'error' | 'info';
+-};
+-
+-class NotificationManager {
+-  private static instance: NotificationManager;
+-  private listeners: ((notifications: Notification[]) => void)[] = [];
+-  private notifications: Notification[] = [];
+-
+-  private constructor() {}
+-
+-  static getInstance() {
+-    if (!NotificationManager.instance) {
+-      NotificationManager.instance = new NotificationManager();
+-    }
+-    return NotificationManager.instance;
+-  }
+-
+-  notify(message: string, type: 'success' | 'error' | 'info' = 'info') {
+-    const id = Math.random().toString(36).substring(2, 9);
+-    const notification: Notification = { id, message, type };
+-    this.notifications.push(notification);
+-    this.notifyListeners();
+-
+-    setTimeout(() => {
+-      this.notifications = this.notifications.filter((n) => n.id !== id);
+-      this.notifyListeners();
+-    }, 5000);
+-  }
+-
+-  subscribe(listener: (notifications: Notification[]) => void) {
+-    this.listeners.push(listener);
+-    listener([...this.notifications]);
+-    return () => {
+-      this.listeners = this.listeners.filter((l) => l !== listener);
+-    };
++import React from 'react';
++import { useNotificationStore } from '../store/notifications/store';
++import { NotificationType } from '../store/notifications/types';
++
++const getToastStyles = (type: NotificationType) => {
++  switch (type) {
++    case 'error':
++      return 'bg-destructive text-destructive-foreground';
++    case 'success':
++      return 'bg-primary text-primary-foreground';
++    case 'warning':
++      return 'bg-warning text-warning-foreground';
++    default:
++      return 'bg-secondary text-secondary-foreground';
+   }
++};
+
+-  private notifyListeners() {
+-    this.listeners.forEach((listener) => listener([...this.notifications]));
+-  }
+-}
+-
+-export const notificationManager = NotificationManager.getInstance();
+-
+-export const NotificationToast = () => {
+-  const [notifications, setNotifications] = useState<Notification[]>([]);
++export const NotificationToast: React.FC = () => {
++  const { notifications, dismiss } = useNotificationStore();
+
+-  useEffect(() => {
+-    return notificationManager.subscribe(setNotifications);
+-  }, []);
++  if (notifications.length === 0) return null;
+
+   return (
+-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
+-      {notifications.map((n) => (
++    <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-3 max-w-md w-full sm:w-auto">
++      {notifications.map((notification) => (
+         <div
+-          key={n.id}
+-          className={`p-4 rounded shadow ${
+-            n.type === 'error' ? 'bg-red-500 text-white' : 'bg-white text-black'
+-          }`}
++          key={notification.id}
++          className={`group relative flex items-center justify-between p-4 rounded-lg shadow-lg border transition-all duration-300 animate-in slide-in-from-right-5 ${getToastStyles(
++            notification.type
++          )}`}
++          role="alert"
+         >
+-          {n.message}
++          <div className="flex-1 mr-4 text-sm font-medium leading-tight">
++            {notification.message}
++          </div>
+           <button
+-            onClick={() => {
+-              // Internal removal not implemented in manager
+-            }}
+-            className="ml-2 underline"
++            onClick={() => dismiss(notification.id)}
++            className="p-1 rounded-full hover:bg-black/10 transition-colors"
++            aria-label="Dismiss notification"
+           >
+-            Dismiss
++            <svg
++              className="w-4 h-4 opacity-70 group-hover:opacity-100"
++              fill="none"
++              stroke="currentColor"
++              viewBox="0 0 24 24"
++            >
++              <path
++                strokeLinecap="round"
++                strokeLinejoin="round"
++                strokeWidth={2}
++                d="M6 18L18 6M6 6l12 12"
++              />
++            </svg>
+           </button>
+         </div>
+       ))}
+diff --git a/src/store/notifications/store.ts b/src/store/notifications/store.ts
+new file mode 100644
+index 0000000..4f14304
+--- /dev/null
++++ b/src/store/notifications/store.ts
+@@ -0,0 +1,38 @@
++import { create } from 'zustand';
++import { Notification, NotificationType } from './types';
++
++interface NotificationState {
++  notifications: Notification[];
++  add: (message: string, type?: NotificationType) => void;
++  dismiss: (id: string) => void;
++  clearAll: () => void;
++}
++
++export const useNotificationStore = create<NotificationState>((set) => ({
++  notifications: [],
++  add: (message, type = 'info') => {
++    const id = crypto.randomUUID();
++    const newNotification: Notification = {
++      id,
++      message,
++      type,
++      createdAt: new Date().toISOString(),
++    };
++
++    set((state) => ({
++      notifications: [...state.notifications, newNotification],
++    }));
++
++    // Auto-dismiss after 5 seconds
++    setTimeout(() => {
++      set((state) => ({
++        notifications: state.notifications.filter((n) => n.id !== id),
++      }));
++    }, 5000);
++  },
++  dismiss: (id) =>
++    set((state) => ({
++      notifications: state.notifications.filter((n) => n.id !== id),
++    })),
++  clearAll: () => set({ notifications: [] }),
++}));
+diff --git a/src/store/notifications/types.ts b/src/store/notifications/types.ts
+new file mode 100644
+index 0000000..329f2f0
+--- /dev/null
++++ b/src/store/notifications/types.ts
+@@ -0,0 +1,8 @@
++export type NotificationType = 'success' | 'error' | 'info' | 'warning';
++
++export interface Notification {
++  id: string;
++  message: string;
++  type: NotificationType;
++  createdAt: string;
++}

@@ -1,76 +1,56 @@
-import { useState, useEffect } from 'react';
+import React from 'react';
+import { useNotificationStore } from '../store/notifications/store';
+import { NotificationType } from '../store/notifications/types';
 
-type Notification = {
-  id: string;
-  message: string;
-  type: 'success' | 'error' | 'info';
+const getToastStyles = (type: NotificationType) => {
+  switch (type) {
+    case 'error':
+      return 'bg-destructive text-destructive-foreground';
+    case 'success':
+      return 'bg-primary text-primary-foreground';
+    case 'warning':
+      return 'bg-warning text-warning-foreground';
+    default:
+      return 'bg-secondary text-secondary-foreground';
+  }
 };
 
-class NotificationManager {
-  private static instance: NotificationManager;
-  private listeners: ((notifications: Notification[]) => void)[] = [];
-  private notifications: Notification[] = [];
+export const NotificationToast: React.FC = () => {
+  const { notifications, dismiss } = useNotificationStore();
 
-  private constructor() {}
-
-  static getInstance() {
-    if (!NotificationManager.instance) {
-      NotificationManager.instance = new NotificationManager();
-    }
-    return NotificationManager.instance;
-  }
-
-  notify(message: string, type: 'success' | 'error' | 'info' = 'info') {
-    const id = Math.random().toString(36).substring(2, 9);
-    const notification: Notification = { id, message, type };
-    this.notifications.push(notification);
-    this.notifyListeners();
-
-    setTimeout(() => {
-      this.notifications = this.notifications.filter((n) => n.id !== id);
-      this.notifyListeners();
-    }, 5000);
-  }
-
-  subscribe(listener: (notifications: Notification[]) => void) {
-    this.listeners.push(listener);
-    listener([...this.notifications]);
-    return () => {
-      this.listeners = this.listeners.filter((l) => l !== listener);
-    };
-  }
-
-  private notifyListeners() {
-    this.listeners.forEach((listener) => listener([...this.notifications]));
-  }
-}
-
-export const notificationManager = NotificationManager.getInstance();
-
-export const NotificationToast = () => {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-
-  useEffect(() => {
-    return notificationManager.subscribe(setNotifications);
-  }, []);
+  if (notifications.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
-      {notifications.map((n) => (
+    <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-3 max-w-md w-full sm:w-auto">
+      {notifications.map((notification) => (
         <div
-          key={n.id}
-          className={`p-4 rounded shadow ${
-            n.type === 'error' ? 'bg-red-500 text-white' : 'bg-white text-black'
-          }`}
+          key={notification.id}
+          className={`group relative flex items-center justify-between p-4 rounded-lg shadow-lg border transition-all duration-300 animate-in slide-in-from-right-5 ${getToastStyles(
+            notification.type
+          )}`}
+          role="alert"
         >
-          {n.message}
+          <div className="flex-1 mr-4 text-sm font-medium leading-tight">
+            {notification.message}
+          </div>
           <button
-            onClick={() => {
-              // Internal removal not implemented in manager
-            }}
-            className="ml-2 underline"
+            onClick={() => dismiss(notification.id)}
+            className="p-1 rounded-full hover:bg-black/10 transition-colors"
+            aria-label="Dismiss notification"
           >
-            Dismiss
+            <svg
+              className="w-4 h-4 opacity-70 group-hover:opacity-100"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M6 18L18 6M6 6l12 12"
+              />
+            </svg>
           </button>
         </div>
       ))}
